@@ -1,0 +1,66 @@
+<!doctype html>
+<title>Blobs Online</title>
+<style>body{margin:0;overflow:hidden;background:#111}</style>
+<canvas id=c></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H;function rs(){W=c.width=innerWidth;H=c.height=innerHeight}rs();onresize=rs;
+const S=6000,R=m=>Math.sqrt(m)*4;
+const w=(a,b)=>{let d=b-a;if(d>S/2)d-=S;if(d<-S/2)d+=S;return d};
+let ws,st=null,dead=false,disp={};
+const name=prompt('Your name?')||'Player';
+function connect(){
+  ws=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=()=>ws.send(JSON.stringify({j:name}));
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.dead){dead=true;return}st=m};
+  ws.onclose=()=>setTimeout(connect,1000);
+}
+connect();
+onmousemove=e=>{if(ws&&ws.readyState==1)ws.send(JSON.stringify({v:[e.clientX-W/2,e.clientY-H/2]}))};
+onclick=()=>{if(dead){ws.send(JSON.stringify({j:name}));dead=false}};
+function draw(){
+  x.fillStyle='#111';x.fillRect(0,0,W,H);
+  if(!st){x.fillStyle='#fff';x.font='30px sans-serif';x.textAlign='center';x.fillText('Connecting...',W/2,H/2);requestAnimationFrame(draw);return}
+  for(const p of st.p){
+    const d=disp[p[0]]||(disp[p[0]]={x:p[1],y:p[2]});
+    d.x=(d.x+w(d.x,p[1])*.3+S)%S;
+    d.y=(d.y+w(d.y,p[2])*.3+S)%S;
+    d.m=p[3];d.h=p[4];d.n=p[5];d.live=st;
+  }
+  const me=disp[st.me];
+  if(!me){requestAnimationFrame(draw);return}
+  const sc=Math.max(.3,Math.min(1,50/R(me.m)+.2));
+  const P=(px,py)=>[me.x+w(me.x,px),me.y+w(me.y,py)];
+  x.save();
+  x.translate(W/2,H/2);x.scale(sc,sc);x.translate(-me.x,-me.y);
+  x.strokeStyle='#222';x.lineWidth=2;
+  const vw=W/sc/2+200,vh=H/sc/2+200;
+  for(let g=Math.floor((me.x-vw)/200)*200;g<me.x+vw;g+=200){x.beginPath();x.moveTo(g,me.y-vh);x.lineTo(g,me.y+vh);x.stroke()}
+  for(let g=Math.floor((me.y-vh)/200)*200;g<me.y+vh;g+=200){x.beginPath();x.moveTo(me.x-vw,g);x.lineTo(me.x+vw,g);x.stroke()}
+  for(const f of st.f){const [px,py]=P(f[0],f[1]);x.fillStyle=`hsl(${f[2]},70%,55%)`;x.beginPath();x.arc(px,py,6,0,7);x.fill()}
+  for(const b of st.b){
+    const [px,py]=P(b[0],b[1]);
+    x.fillStyle='gold';x.shadowColor='gold';x.shadowBlur=25;
+    x.beginPath();x.arc(px,py,14+Math.sin(Date.now()/200)*3,0,7);x.fill();
+    x.shadowBlur=0;
+  }
+  for(const p of [...st.p].sort((a,b)=>a[3]-b[3])){
+    const d=disp[p[0]],[px,py]=P(d.x,d.y);
+    x.fillStyle=p[0]==st.me?'#fff':`hsl(${d.h},70%,55%)`;
+    x.beginPath();x.arc(px,py,R(d.m),0,7);x.fill();
+    x.fillStyle='#000';x.textAlign='center';x.font=Math.max(12,R(d.m)/2)+'px sans-serif';
+    x.fillText(d.n,px,py+4);
+  }
+  x.restore();
+  x.fillStyle='#fff';x.textAlign='left';x.font='20px sans-serif';
+  x.fillText('Mass: '+me.m,15,30);
+  x.textAlign='right';
+  [...st.p].sort((a,b)=>b[3]-a[3]).slice(0,5).forEach((p,i)=>x.fillText(p[5]+'  '+p[3],W-15,30+i*24));
+  if(dead){
+    x.textAlign='center';x.font='40px sans-serif';
+    x.fillText('You got eaten. Click to play again.',W/2,H/2);
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
